@@ -1,0 +1,56 @@
+name: publish
+
+# Builds the documentation from `usemandor/mandor` and publishes it on GitHub Pages. The text and
+# the build live there, under `site/` and `tools/site/`; nothing here is written by hand.
+#
+# - Once a day, so a change on `main` there is online within the day.
+# - Its button publishes at any time, from `main` or from the branch it is given.
+on:
+    schedule:
+        - cron: '17 6 * * *'
+    workflow_dispatch:
+        inputs:
+            ref:
+                description: 'Branch, tag or commit of usemandor/mandor to publish'
+                default: main
+
+permissions:
+    contents: read
+
+concurrency:
+    group: publish
+    cancel-in-progress: false
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: usemandor/mandor
+                  ref: ${{ inputs.ref || 'main' }}
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 26
+            # Without its install scripts: the build only reads the packages, and runs none of them.
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: node tools/site/build-docs.mjs --out "$RUNNER_TEMP/docs"
+            - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+              with:
+                  path: ${{ runner.temp }}/docs
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - id: deployment
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
